@@ -6,7 +6,11 @@ InsureHero utiliza Supabase Auth para la gestión de autenticación y autorizaci
 
 ### Autenticación de Usuarios
 
-1. **Login**: Los usuarios se autentican con **email + contraseña** a través de Supabase Auth. El **social login (Google/OAuth) está deshabilitado** por política de seguridad: el único método de acceso al dashboard es email/contraseña.
+1. **Login**: Los usuarios se autentican a través de Supabase Auth por dos vías en `/auth/signin`:
+   - **Email + contraseña** (`signInWithPassword`).
+   - **"Sign in with Microsoft"** (Microsoft **Entra ID**, provider `azure` de Supabase), pensado para socios y mediadores de MAPFRE (control de seguridad RG010). Solo da acceso a quien ya es **admin activo**; no da de alta usuarios (ver [Login con Microsoft (Entra ID)](#login-con-microsoft-entra-id)).
+
+   El social login con **Google sigue deshabilitado** por política de seguridad.
 2. **Sesión**: Se mantiene una sesión JWT
 3. **Middleware**: Next.js middleware valida la sesión en cada request
 
@@ -74,8 +78,41 @@ El middleware de Next.js maneja:
 
 ### Dashboard (Interno)
 
-- Autenticación por **email + contraseña**, gestionada por Supabase Auth.
-- **Sin callback de OAuth**: el social login está deshabilitado y el proveedor Google está apagado en todos los ambientes.
+- Autenticación por **email + contraseña** o **Microsoft (Entra ID)**, gestionada por Supabase Auth.
+- El proveedor **Google** está apagado en todos los ambientes.
+- **`/auth/callback`**: canjea el `code` de Supabase (`exchangeCodeForSession`) para recovery de contraseña, invitaciones y login con Microsoft, y redirige a `next`.
+
+### Login con Microsoft (Entra ID)
+
+Flujo implementado en el dashboard (`components/auth/MicrosoftSignIn/`, `app/(auth)/auth/callback/route.ts`, `utils/authCallback.utils.ts`, `utils/activeAdmin.utils.ts`):
+
+1. El botón **"Sign in with Microsoft"** de `/auth/signin` llama a `signInWithOAuth({ provider: "azure", options: { scopes: "email", redirectTo } })`, con `redirectTo` hacia `/auth/callback?provider=azure[&next=...]` (armado con `getDomainURL`).
+2. El callback, cuando trae `provider=azure`, canjea el `code` y verifica que el usuario sea un **admin activo**: debe existir una fila en `admins` con su id y `deleted_at` nulo.
+3. Si lo es, redirige a `next` (por defecto `/`). Si no, **cierra la sesión** y vuelve a `/auth/signin` con un código de error.
+
+Códigos de error que muestra `/auth/signin` (parámetro `error`; solo se muestran códigos conocidos):
+
+| Código | Cuándo |
+|--------|--------|
+| `entra_no_access` | El usuario de Microsoft no tiene fila en `admins` o está dado de baja (`deleted_at` no nulo). La sesión se cierra. |
+| `entra_failed` | Microsoft devolvió `error` (p. ej. consentimiento denegado), falló el canje del `code` o la consulta a `admins`. Si ya había sesión, se cierra. |
+
+Si el provider Azure no está activado en el proyecto Supabase, Supabase responde `provider is not enabled` y el botón muestra ese mensaje.
+
+Notas:
+
+- **Acceso por invitación**: Entra ID no crea admins. El usuario tiene que existir antes en `admins` (alta previa o invitación aceptada).
+- **Validación de `next`**: el callback solo acepta rutas internas (`safeInternalPath`); un `next` externo o malformado (p. ej. `next=@evil.com`) se ignora y se redirige a `/`. Aplica a todos los flujos del callback.
+- **Flujos sin `provider=azure`** (recovery, invitaciones): se canjea el `code` y se redirige a `next` aunque el canje falle, sin chequeo de admin.
+- El login por contraseña sigue disponible también para usuarios MAPFRE.
+
+#### Configuración por entorno
+
+En local, `supabase/config.toml` declara `[auth.external.azure]` **apagado** (`enabled = false`). En cada entorno remoto la activación es operativa, fuera del código:
+
+1. Registrar la app en Entra con Redirect URI `https://<project-ref>.supabase.co/auth/v1/callback` (plataforma Web).
+2. En Supabase, **Authentication > Providers > Azure**: Client ID, Secret (el *Value* del secreto) y Tenant URL `https://login.microsoftonline.com/<tenant-id>`.
+3. En **Authentication > URL Configuration**, agregar la URL de callback de la app (`/auth/callback`).
 
 ### Shield API (Externa)
 
