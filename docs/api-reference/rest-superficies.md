@@ -30,7 +30,7 @@ Mapa **orientado a desarrollo** de las rutas HTTP relevantes bajo `apps/next/src
 | `/api/addons/v1` | Generación de PDF u otros add-ons. |
 | `/api/features/gen-pdf` | Generación de PDF vía features. |
 | `/api/skills` | Endpoints auxiliares de **skills** (gestión / asignación en dashboard). Distinto del workflow de reclamos; ver [Workflows, automatización y skills](../arquitectura/workflows-y-skills.md). |
-| `/api/auth/callback` | Callback de autenticación OAuth / proveedor. |
+| `/auth/callback` (fuera de `/api`) | Callback de Supabase Auth: canjea el `code` (recovery, invitaciones, login con Microsoft / Entra ID) y redirige a `next` (solo rutas internas). Ver [Autenticación y Autorización](../arquitectura/autenticacion-autorizacion.md). |
 | `/api/cookies/channel` | Utilidades de canal vía cookies. |
 | `/api/trpc/[trpc]` | Handler tRPC (batch de procedimientos). |
 
