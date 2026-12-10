@@ -50,10 +50,13 @@ El **Canal** es el nivel más alto de la jerarquía y representa una entidad que
 
 #### Configuración en este nivel:
 
-- **Moneda (currency_id)**: 
-  - La moneda base para todas las transacciones del canal
-  - Se establece al crear el canal y **no puede modificarse** después
-  - Referencia a la tabla `currencies`
+- **Monedas (`channel_currencies`)**:
+  - Un canal vende en **una o varias monedas** (1..N). No hay moneda base: todas valen lo mismo
+  - Se guardan en la tabla `channel_currencies` (`channel_id`, `currency_id`, `status`, `deleted_at`; PK `(channel_id, currency_id)`), con RLS por `channel_id`
+  - El set completo se reemplaza con el RPC atómico `set_channel_currencies`
+  - El canal tiene siempre **al menos una moneda activa**: lo validan el formulario y el router, y un trigger rechaza la baja de la última
+  - Dar de baja una moneda con variantes, paquetes o productos activos en ella se rechaza; la baja es lógica, así que lo histórico sigue apuntando a esa moneda
+  - Las monedas del canal **sí pueden cambiarse** después de crearlo (ya no existe `channels.currency_id`)
 
 - **País (country_id)**:
   - El país donde opera el canal
@@ -71,19 +74,28 @@ El **Canal** es el nivel más alto de la jerarquía y representa una entidad que
   - `allow_handshake`: Permite handshake
   - `allow_ia`: Habilita agente de IA
   - Configuración de chatbot (opcional)
+  - Marca del canal (opcional, `brand_*`): ver [Módulo de Canales](../producto/modulo-canales.md)
 
 #### Tabla en Base de Datos:
 ```sql
 CREATE TABLE "channels" (
     id uuid PRIMARY KEY,
-    currency_id uuid NOT NULL,  -- Moneda del canal
-    country_id uuid NOT NULL,   -- País del canal
+    country_id uuid NOT NULL,   -- País del canal (inmutable)
     name text NOT NULL,
     api_key uuid NOT NULL,
     status text DEFAULT 'ACTIVE',
     email text,
     timezone text,              -- IANA: hora local para reportes / skills (ver Edge + cron)
     -- ... otros campos
+);
+
+CREATE TABLE "channel_currencies" (
+    channel_id uuid NOT NULL,
+    currency_id uuid NOT NULL,  -- FK a currencies
+    status text,
+    deleted_at timestamptz,
+    -- ... timestamps
+    PRIMARY KEY (channel_id, currency_id)
 );
 ```
 
@@ -97,6 +109,12 @@ El **Producto** agrupa uno o más paquetes y define características generales d
 
 - **Código del Producto (code)**:
   - Identificador único del producto dentro del canal
+
+- **Moneda (currency_id)**:
+  - Moneda del producto y de **todas sus pólizas**: la moneda de una venta la define el producto de su póliza
+  - Debe ser una moneda activa del canal, y todos los paquetes del producto deben estar en esa moneda
+  - Moneda y paquetes se guardan juntos, en una transacción (RPC `set_product_packages`)
+  - Si el producto ya tiene pólizas, su moneda no se puede cambiar (400)
 
 - **Precios (pricing - JSONB)**:
   - Configuración de precios a nivel de producto
@@ -121,6 +139,7 @@ CREATE TABLE "products" (
     id uuid PRIMARY KEY,
     channel_id uuid NOT NULL,
     code text NOT NULL,
+    currency_id uuid NOT NULL,   -- Moneda del producto (FK a currencies)
     pricing jsonb NOT NULL,      -- Configuración de precios
     features jsonb NOT NULL,      -- Características
     lifecycle jsonb NOT NULL,     -- Ciclo de vida
@@ -146,6 +165,11 @@ El **Paquete** agrupa variantes relacionadas y define reglas de precios a nivel 
 
 - **Descripción (description)**:
   - Descripción detallada del paquete
+
+- **Moneda (currency_id)**:
+  - Un paquete tiene una sola moneda, activa en el canal, y **todas sus variantes están en esa moneda**
+  - Cambiar la moneda de un paquete se rechaza (400) si le quedan variantes de otra moneda (salvo que en la misma llamada lleguen variantes de la moneda nueva) o si está en productos de otra moneda
+  - Moneda y variantes se cambian juntas, en una transacción (RPC `set_package_variants`)
 
 - **Reglas de Precios (pricing_rules - JSONB)**:
   - **Tipo de precio (pricing_type)**:
@@ -174,6 +198,7 @@ CREATE TABLE "packages" (
     channel_id uuid NOT NULL,
     name text NOT NULL,
     description text,
+    currency_id uuid NOT NULL,         -- Moneda del paquete (FK a currencies)
     pricing_rules jsonb DEFAULT '{}',  -- Reglas de precios
     -- ... otros campos
 );
@@ -205,6 +230,15 @@ La **Variante** es el nivel donde se define el precio específico y las condicio
 
 - **Nombre (name)**:
   - Nombre de la variante
+
+- **Moneda (currency_id)**:
+  - Cada variante tiene **una sola moneda**, activa en el canal: la de `gross_price`, `net_price`, `taxes` y `markup`
+  - Para vender lo mismo en otra moneda se crea **otra variante**, con sus propios montos. No hay conversión al vender
+  - Cambiar la moneda de una variante se rechaza si está en un paquete de otra moneda
+
+- **Moneda de cobertura (coverage_currency_id)**:
+  - Moneda de `coverage_limits` y `deductible`. `null` significa la misma moneda de la variante
+  - Puede ser cualquier moneda de `currencies`, aunque el canal no la venda (p. ej. prima en EUR y cobertura en USD)
 
 - **Precio Bruto (gross_price)**:
   - Precio base de la variante
@@ -298,6 +332,8 @@ CREATE TABLE "variants" (
     channel_id uuid NOT NULL,
     coverage_id uuid NOT NULL,      -- Relación con cobertura
     name text NOT NULL,
+    currency_id uuid NOT NULL,       -- Moneda de precio, impuestos y markup
+    coverage_currency_id uuid,       -- Moneda de cobertura y deducible (null = currency_id)
     gross_price text NOT NULL,       -- Expresión matemática
     taxes jsonb NOT NULL,            -- Array de impuestos
     pricing_rules jsonb,             -- Reglas de precios
@@ -368,7 +404,7 @@ CREATE TABLE "coverages" (
 
 ### Herencia y Precedencia
 
-1. **Moneda**: Se establece a nivel de **Canal** y se aplica a todos los niveles inferiores
+1. **Moneda**: El **Canal** define qué monedas puede usar; **Producto**, **Paquete** y **Variante** tienen cada uno su moneda y deben coincidir entre sí (una variante solo entra en un paquete de su moneda, y un paquete solo en un producto de su moneda). La póliza y sus órdenes usan la moneda del producto
 2. **Reglas de Precio**: 
    - Se pueden definir en **Paquete** y **Variante**
    - Las reglas de **Variante** tienen precedencia sobre las de **Paquete**
@@ -379,7 +415,7 @@ CREATE TABLE "coverages" (
 ### Ejemplo de Cálculo de Precio Final
 
 ```
-Canal: Moneda = USD
+Producto / Paquete / Variante: Moneda = USD
 
 Variante:
   - gross_price = "1000 + (age * 50)"
@@ -403,17 +439,17 @@ Cálculo:
 
 | Nivel | Moneda | Precios | Reglas | Esquemas | Otros |
 |-------|--------|---------|--------|----------|-------|
-| **Canal** | ✅ (currency_id) | ❌ | ❌ | ❌ | País, API Key, Configuración general |
-| **Producto** | ❌ (hereda) | ✅ (pricing JSONB) | ❌ | ❌ | Código, Features, Lifecycle, Overrides |
-| **Paquete** | ❌ (hereda) | ❌ | ✅ (pricing_rules JSONB) | ❌ | Nombre, Descripción |
-| **Variante** | ❌ (hereda) | ✅ (gross_price, taxes, markup) | ✅ (pricing_rules JSONB) | ✅ (subject_schema, claim_schema) | Límites, Deducible, Condiciones, Exclusiones |
-| **Cobertura** | ❌ (hereda) | ❌ | ❌ | ❌ | Nombre, Tipo, Número de aseguradora |
+| **Canal** | ✅ (1..N en `channel_currencies`) | ❌ | ❌ | ❌ | País, API Key, Marca, Configuración general |
+| **Producto** | ✅ (currency_id) | ✅ (pricing JSONB) | ❌ | ❌ | Código, Features, Lifecycle, Overrides |
+| **Paquete** | ✅ (currency_id) | ❌ | ✅ (pricing_rules JSONB) | ❌ | Nombre, Descripción |
+| **Variante** | ✅ (currency_id, coverage_currency_id) | ✅ (gross_price, taxes, markup) | ✅ (pricing_rules JSONB) | ✅ (subject_schema, claim_schema) | Límites, Deducible, Condiciones, Exclusiones |
+| **Cobertura** | ❌ | ❌ | ❌ | ❌ | Nombre, Tipo, Número de aseguradora |
 
 ---
 
 ## Notas Importantes
 
-1. **Moneda**: Una vez establecida en el Canal, **no puede modificarse**. Esto asegura consistencia en todas las transacciones.
+1. **Moneda**: El canal puede sumar o dar de baja monedas, pero cada transacción queda en la moneda del producto de su póliza (`orders.currency`, código ISO con FK a `currencies(code)`). La moneda de un producto con pólizas no puede cambiarse, ni la póliza puede pasar a un producto de otra moneda. Una venta sobre un paquete con alguna variante activa en otra moneda se rechaza (422 en Shield) sin crear la orden. Un producto en una moneda fuera de `SUPPORTED_CURRENCIES` (`USD`, `MXN`, `EUR`, `CLP`) se puede crear y aparece en el catálogo, pero venderlo con cobro responde 422.
 
 2. **Expresiones Matemáticas**: El `gross_price` en Variantes puede usar expresiones que se evalúan dinámicamente usando valores del `subject_schema`.
 

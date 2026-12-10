@@ -20,7 +20,7 @@ Cada paso construye sobre el anterior, agregando más detalles y configuraciones
 
 ### ¿Qué es un Canal?
 
-El **Canal** es tu espacio de trabajo en InsureHero. Define la configuración base que afectará a todos los productos que crees. **IMPORTANTE**: La moneda y el país del canal NO se pueden cambiar después de crearlo.
+El **Canal** es tu espacio de trabajo en InsureHero. Define la configuración base que afectará a todos los productos que crees. **IMPORTANTE**: El país del canal NO se puede cambiar después de crearlo. Las monedas (una o varias) sí se pueden ajustar, pero el canal siempre debe tener al menos una activa.
 
 ### Campos en la Base de Datos
 
@@ -30,7 +30,6 @@ Según el schema de Supabase, un canal tiene estos campos principales:
 |-------|------|-------------|-------------------|
 | `id` | `uuid` | Identificador único generado automáticamente | No |
 | `name` | `text` | Nombre del canal (ej: "Mi Aseguradora") | Sí |
-| `currency_id` | `uuid` | **Moneda del canal** (FK a tabla `currencies`) | ❌ **NO** |
 | `country_id` | `uuid` | **País de operación** (FK a tabla `countries`) | ❌ **NO** |
 | `api_key` | `uuid` | Clave de API para integraciones | Generado automáticamente |
 | `status` | `text` | Estado: 'ACTIVE' o 'INACTIVE' | Sí |
@@ -40,13 +39,14 @@ Según el schema de Supabase, un canal tiene estos campos principales:
 | `is_broker` | `boolean` | Si el canal es un broker | Sí |
 | `production` | `boolean` | Si está en producción | Sí |
 
+Las **monedas** del canal no están en `channels`: viven en la tabla `channel_currencies` (una fila por moneda, con `status`), y el formulario del canal permite elegir varias. El set completo se guarda con el RPC `set_channel_currencies`.
+
 ### Ejemplo Real
 
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "name": "Seguros ABC",
-  "currency_id": "123e4567-e89b-12d3-a456-426614174000",  // USD
   "country_id": "789e0123-e45b-67c8-d901-234567890abc",  // México
   "api_key": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
   "status": "ACTIVE",
@@ -60,9 +60,9 @@ Según el schema de Supabase, un canal tiene estos campos principales:
 
 ### ⚠️ Importante
 
-- **`currency_id`** y **`country_id`** son campos **inmutables** una vez creado el canal
-- Todos los productos, paquetes, variantes y coberturas creados en este canal usarán esta moneda y país
-- Si necesitas operar en otro país o moneda, debes crear un nuevo canal
+- **`country_id`** es **inmutable** una vez creado el canal; si necesitas operar en otro país, debes crear un nuevo canal
+- Un canal vende en **una o varias monedas** (`channel_currencies`). Variantes, paquetes y productos eligen su moneda entre las activas del canal
+- No se puede dar de baja la última moneda activa, ni una moneda con variantes, paquetes o productos activos en ella
 - **`timezone`** condiciona cómo el backend interpreta “día local” para **skills de notificación** y reportes programados (ver [Notificaciones, skills y Supabase Edge](../arquitectura/notificaciones-skills-supabase.md))
 
 ---
@@ -148,6 +148,8 @@ Según el schema de Supabase (`variants` table):
 | `channel_id` | `uuid` | Canal al que pertenece (FK) | ✅ Sí |
 | `coverage_id` | `uuid` | **Cobertura base** (FK a `coverages`) | ✅ Sí |
 | `name` | `text` | Nombre de la variante | ✅ Sí |
+| `currency_id` | `uuid` | **Moneda de la variante** (precio, impuestos y markup), entre las activas del canal. Para vender en otra moneda se crea otra variante | ✅ Sí |
+| `coverage_currency_id` | `uuid` | Moneda de `coverage_limits` y `deductible`; `null` = la de la variante. Puede ser cualquier moneda de `currencies` | No |
 | `description` | `text` | Descripción detallada | No |
 | `gross_price` | `text` | **Precio base como expresión matemática** | ✅ Sí |
 | `taxes` | `jsonb` | Array de impuestos aplicables | ✅ Sí |
@@ -366,13 +368,14 @@ Según el schema de Supabase (`packages` table):
 | `id` | `uuid` | Identificador único (PK) | Auto-generado |
 | `channel_id` | `uuid` | Canal al que pertenece (FK) | ✅ Sí |
 | `name` | `text` | Nombre del paquete | ✅ Sí |
+| `currency_id` | `uuid` | **Moneda del paquete**, entre las activas del canal | ✅ Sí |
 | `description` | `text` | Descripción del paquete | No |
 | `uid` | `text` | Identificador externo único | No |
 | `pricing_rules` | `jsonb` | **Reglas de precios del paquete** (default: `{}`) | No |
 
 ### Relación con Variantes
 
-Los paquetes se relacionan con variantes a través de la tabla `packages_variants`:
+Los paquetes se relacionan con variantes a través de la tabla `packages_variants`. Todas las variantes de un paquete están en la moneda del paquete: en el formulario, la lista de variantes muestra solo las de esa moneda, y cambiar la moneda descarta las elegidas.
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
@@ -443,6 +446,7 @@ Según el schema de Supabase (`products` table):
 | `id` | `uuid` | Identificador único (PK) | Auto-generado |
 | `channel_id` | `uuid` | Canal al que pertenece (FK) | ✅ Sí |
 | `code` | `text` | **Código único del producto** | ✅ Sí |
+| `currency_id` | `uuid` | **Moneda del producto y de sus pólizas**, entre las activas del canal. No se puede cambiar si el producto ya tiene pólizas | ✅ Sí |
 | `pricing` | `jsonb` | Configuración de precios general | ✅ Sí |
 | `features` | `jsonb` | Características del producto | ✅ Sí |
 | `lifecycle` | `jsonb` | Estados del ciclo de vida | ✅ Sí |
@@ -450,7 +454,7 @@ Según el schema de Supabase (`products` table):
 
 ### Relación con Paquetes
 
-Los productos se relacionan con paquetes a través de la tabla `products_packages`:
+Los productos se relacionan con paquetes a través de la tabla `products_packages`. Todos los paquetes de un producto están en la moneda del producto: el formulario filtra los paquetes por moneda, y el servidor guarda moneda y paquetes juntos (RPC `set_product_packages`).
 
 | Campo | Tipo | Descripción |
 |-------|------|-------------|
@@ -595,6 +599,10 @@ Según el schema de Supabase (`policies` table):
 
 Es un **snapshot** del producto al momento de crear la póliza. Incluye toda la estructura: paquetes, variantes, coberturas, precios, etc. Esto asegura que si el producto cambia después, la póliza mantiene la información original.
 
+Cada variante del snapshot incluye `coverage_currency` (código ISO de la moneda de cobertura y deducible). Un snapshot sin ese campo (anterior al modelo multimoneda) muestra cobertura y deducible en la moneda de la póliza.
+
+**Moneda de la póliza:** la póliza no tiene moneda propia: usa la del **producto** (`products.currency_id`). Al editar una póliza no se puede pasar a un producto de otra moneda (400).
+
 #### 2. `coverages` (jsonb - snapshot de coberturas)
 
 Snapshot de todas las coberturas incluidas en la póliza con sus variantes y precios calculados.
@@ -733,9 +741,9 @@ PRODUCT (1) ──→ (N) POLICY
 ```json
 {
   "name": "Seguros ABC",
-  "currency_id": "USD-uuid",
   "country_id": "MEX-uuid"
 }
+// Monedas del canal (channel_currencies): USD
 ```
 
 ### Paso 1: Cobertura
@@ -834,7 +842,14 @@ Sí. El sistema calcula el precio final basándose en:
 4. El markup (`markup`)
 
 ### ¿Puedo cambiar la moneda o país después de crear el canal?
-❌ **NO**. `currency_id` y `country_id` son campos **inmutables** en el canal. Si necesitas otra moneda o país, crea un nuevo canal.
+- **País**: ❌ **NO**. `country_id` es **inmutable**; si necesitas otro país, crea un nuevo canal.
+- **Monedas**: ✅ Sí. Un canal puede vender en varias monedas y puedes sumar o dar de baja monedas, siempre que quede al menos una activa y la moneda que das de baja no tenga variantes, paquetes ni productos activos.
+
+### ¿Cómo vendo el mismo producto en otra moneda?
+Cada variante, paquete y producto tiene **una sola moneda**, y no hay conversión al vender. Para vender en otra moneda, crea variantes con sus propios montos en esa moneda, un paquete y un producto en esa moneda, y su póliza. La póliza y sus órdenes usan la moneda del producto.
+
+### ¿La cobertura puede estar en otra moneda que el precio?
+Sí. `coverage_limits` y `deductible` usan la **moneda de cobertura** de la variante (`coverage_currency_id`), que por defecto es la misma de la variante y puede ser cualquier moneda (p. ej. prima en EUR y cobertura en USD).
 
 ### ¿Qué es un `uid`?
 Un `uid` (Unique Identifier) es un identificador externo opcional que puedes usar para referenciar elementos desde otros sistemas. No es requerido, pero es útil para integraciones.
@@ -858,7 +873,7 @@ Un snapshot es una copia completa de los datos al momento de crear la póliza. E
 
 6. **Usa `uid` para integraciones**: Si necesitas integrar con otros sistemas, usa el campo `uid` para mantener referencias consistentes.
 
-7. **Planifica tu canal**: Antes de crear el canal, asegúrate de la moneda y país correctos, ya que no se pueden cambiar después.
+7. **Planifica tu canal**: Antes de crear el canal, asegúrate del país correcto, ya que no se puede cambiar después. Elige también la moneda de cada producto con cuidado: no se puede cambiar una vez que tiene pólizas.
 
 ---
 

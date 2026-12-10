@@ -47,10 +47,48 @@ Listado **orientado a desarrollo**, agrupado por **dominio**. Las rutas reales i
 | `.../policies/[n]/subject-schema` | `v1`, `ia/v1` |
 | `.../packages`, `.../packages/[packageId]` | `v1`, `ia/v1` |
 | `.../products` | `v1`, `ia/v1` |
+| `.../catalog` (lo que el canal puede vender, con precios) | `v1` |
 | `.../coverages`, `.../coverages/[coverageId]` | `v1`, `ia/v1` |
 | `.../variants`, `.../variants/[variantId]` | `v1`, `ia/v1` |
 | `.../groups`, `.../groups/[groupId]` | `v1`, `ia/v1` |
 | `.../subscriptions`, `.../subscriptions/[id]` | `v1`, `ia/v1` |
+
+### Moneda en catálogo y ventas
+
+Un canal puede vender en varias monedas; la moneda de cada venta es la del **producto** de la póliza. Los integradores no mandan moneda.
+
+- **`POST /ia/v1/products`** acepta `currency` (código de 3 letras), que pasa a ser la moneda del producto y de sus pólizas; la respuesta incluye `currency_id`. Sin `currency`: si el canal vende una sola moneda se usa esa; si vende más de una, 422. Una moneda que el canal no vende: 422.
+- **`POST /v1/risk-items`** calcula el precio y crea la orden en la moneda del producto de la póliza. `payment.unit_cost_currency` del cliente se ignora (y se registra si no coincide, como un precio distinto). Si alguna variante activa del paquete está en otra moneda, o el producto está en una moneda fuera de `SUPPORTED_CURRENCIES` (`USD`, `MXN`, `EUR`, `CLP`), responde 422 sin crear nada.
+- **`GET /v1/catalog`** responde `{ "data": { "products": [...] } }`: cada producto trae su `currency` (ya **no** existe `data.currency` de primer nivel) y cada cobertura su `coverage_currency`, la moneda de `sum_insured` y `deductible`, que puede ser distinta de la del producto. Un paquete con alguna variante activa en otra moneda que la del producto no se muestra; un producto en una moneda que no se cobra sí aparece, aunque venderlo responda 422.
+
+```json
+{
+  "data": {
+    "products": [
+      {
+        "product_id": "...",
+        "code": "VID-01",
+        "policy_uid": "POL-VID",
+        "policy_number": "P-0001",
+        "currency": "EUR",
+        "packages": [
+          {
+            "package_uid": "GOLD",
+            "name": "Gold",
+            "price": 30,
+            "price_depends_on_subject": false,
+            "coverages": [
+              { "uid": "VAR_MED", "coverage_name": "Gastos medicos", "sum_insured": 50000, "deductible": null, "coverage_currency": "USD" }
+            ]
+          }
+        ]
+      }
+    ]
+  }
+}
+```
+
+- **`GET /ia/v1/channels/[channelId]`** ya no devuelve `currency_id` (el canal no tiene una moneda única).
 
 ## Usuarios
 
