@@ -56,7 +56,7 @@ Los privilegios son **flags booleanos** agrupados por dominio funcional del dash
 
 Cómo se aplican:
 
-- **Visibilidad de páginas**: un mapa privilegio→página (`pageAccessMap`) decide qué secciones del dashboard ve el admin; las que no tiene habilitadas se ocultan.
+- **Visibilidad de páginas**: un mapa privilegio→página (`pageAccessMap`) decide qué secciones del dashboard ve el admin; las que no tiene habilitadas se ocultan. Algunas páginas se limitan por **rol** en lugar de privilegio: por ejemplo, **Configuración → Facturación** (`settings_billing` en `privileges.registry.ts`) es solo `SUPER_ADMIN`, y el servidor responde 403 a cualquier otro aunque conozca la URL. Las tabs **Brand** y la vista **Facturación** del partner usan la misma puerta que configuración (`can_modify_channel_settings`).
 - **Acciones puntuales**: privilegios específicos gatean operaciones concretas. Por ejemplo, **`can_download_risk_items`** habilita la **exportación / descarga de risk items** en el backoffice.
 - **Bypass de super-admin**: un **`SUPER_ADMIN`** salta la comprobación de privilegios (y de canal) — ve y puede todo, sin depender de la lista.
 - Los privilegios del admin en sesión se cargan en el cliente (procedimiento tRPC `agents.selectAgentLoggedIn`) y se asignan desde la gestión de agentes/usuarios.

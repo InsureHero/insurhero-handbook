@@ -109,6 +109,20 @@ Los nombres coinciden con `trpc.<router>.<procedimiento>`. Lista completa en el 
 | `channels`, `products`, `packages`, `variants`, `coverages`, … | Configuración de catálogo |
 | `schemaTemplate` | Esquemas de datos de póliza / subject |
 
+**Monedas (multimoneda).** `channels.currencies` lista las monedas del canal; el set se guarda con el RPC `set_channel_currencies` (al menos una moneda). `variants.insert` / `update`, `packages.insert` / `update` y `products.insert` / `update` rechazan con `BAD_REQUEST` (400) una moneda que no esté activa en el canal o que no coincida con la de sus variantes / paquetes (`utils/currencies/currencyConsistency.ts`). `packages.update` con `variant_ids` cambia moneda y variantes en una transacción (RPC `set_package_variants`); `products.insert` / `update` reciben `package_ids` y guardan con `set_product_packages`. `policies.insert` toma la moneda del producto y `policies.update` rechaza pasar a un producto de otra moneda.
+
+### Canal: selección, marca y facturación
+
+| Router | Uso habitual |
+|--------|----------------|
+| `channels.selectForPicker` | Pantalla de selección de canales: `id`, `name`, `status`, `created_at`, `brand_logo_path` de los canales no borrados que el usuario ve, sin tope de cantidad. Reemplaza al antiguo `channels.selectByFilter` |
+| `channelBrand` | `select` / `update` de la marca del canal actual (logo, colores, fuentes, voz, web). `update` exige `can_modify_channel_settings` (403 sin él; `SUPER_ADMIN` pasa siempre) |
+| `channelBrandAssets` | `select` / `insert` / `update` / `delete` de la galería de iconos e imágenes (`channel_brand_assets`). Las escrituras exigen `can_modify_channel_settings`; `insert` rechaza rutas fuera de `{channel_id}/brand/assets/` y más de 50 assets por canal |
+| `channelBilling` | `select` / `save` del plan de facturación del canal, tramos del mínimo e historial. Solo `SUPER_ADMIN` (`superAdminProcedure`); `save` rechaza (400) una moneda que no sea activa del canal |
+| `channelBillingOverview` | `select` de la vista Facturación del partner: consumo, proyección, desglose e histórico (función SQL `channel_billing_usage`) y plan sin datos fiscales (`channel_billing_partner_plan`). Para administradores del canal |
+
+Las URLs firmadas de subida (`storage.createUploadUrls`) aceptan el bucket `brand` y, para ese bucket, también exigen `can_modify_channel_settings`. Contexto funcional: [Módulo de Canales](../producto/modulo-canales.md).
+
 ### Riesgo y órdenes
 
 | Router | Uso habitual |
