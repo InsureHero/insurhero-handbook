@@ -58,6 +58,7 @@ Cómo se aplican:
 
 - **Visibilidad de páginas**: un mapa privilegio→página (`pageAccessMap`) decide qué secciones del dashboard ve el admin; las que no tiene habilitadas se ocultan.
 - **Acciones puntuales**: privilegios específicos gatean operaciones concretas. Por ejemplo, **`can_download_risk_items`** habilita la **exportación / descarga de risk items** en el backoffice.
+- **Páginas restringidas por rol**: algunas páginas se limitan por rol en el registro de privilegios, no por flag. Por ejemplo, **`settings_billing`** (Configuración → Facturación) solo la ve un `SUPER_ADMIN`; la vista de facturación del partner (`/billing`) reutiliza el acceso a `settings` (`can_modify_channel_settings`). Ver [Módulo de Canales](../producto/modulo-canales.md).
 - **Bypass de super-admin**: un **`SUPER_ADMIN`** salta la comprobación de privilegios (y de canal) — ve y puede todo, sin depender de la lista.
 - Los privilegios del admin en sesión se cargan en el cliente (procedimiento tRPC `agents.selectAgentLoggedIn`) y se asignan desde la gestión de agentes/usuarios.
 
