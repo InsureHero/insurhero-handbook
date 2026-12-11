@@ -109,6 +109,15 @@ Los nombres coinciden con `trpc.<router>.<procedimiento>`. Lista completa en el 
 | `channels`, `products`, `packages`, `variants`, `coverages`, … | Configuración de catálogo |
 | `schemaTemplate` | Esquemas de datos de póliza / subject |
 
+### Facturación del canal
+
+| Router | Uso habitual |
+|--------|----------------|
+| `channelBilling` | `select` / `save` del plan de facturación del canal (tramos del mínimo, ciclo, pago, moneda, datos fiscales, alertas, historial). Solo **`SUPER_ADMIN`** (`superAdminProcedure`). |
+| `channelBillingOverview` | `select` de solo lectura para la vista Billing: plan visible al partner, consumo, proyección e histórico. Exige poder administrar el canal; si el cálculo se corta por `statement_timeout` responde el plan con `usage_unavailable: true`. |
+
+Detalle funcional: [Módulo de Canales — Facturación del canal](../producto/modulo-canales.md).
+
 ### Riesgo y órdenes
 
 | Router | Uso habitual |
