@@ -116,6 +116,15 @@ Los nombres coinciden con `trpc.<router>.<procedimiento>`. Lista completa en el 
 | `riskItems` | Ciclo de vida del risk item en el dashboard |
 | `policies`, `orders`, `subscriptions` | Pólizas, órdenes, suscripciones |
 
+### Facturación del canal
+
+| Router | Uso habitual |
+|--------|----------------|
+| `channelBilling` | `select` / `save` del plan comercial del canal, tramos del mínimo e historial. Solo `SUPER_ADMIN` (`superAdminProcedure` + RLS) |
+| `channelBillingOverview` | `select` de la vista Billing del partner: plan sin datos sensibles y consumo del mes. Si el consumo se corta por `statement_timeout` responde con `usage_unavailable: true` en lugar de un error |
+
+Detalle funcional: [Módulo de Canales → Facturación del canal](../producto/modulo-canales.md#facturación-del-canal).
+
 ### Integraciones
 
 | Router | Uso habitual |
