@@ -18,7 +18,7 @@ Si recién empiezas con la jerarquía canal → cobertura → variante → paque
 | [Reclamos](./modulo-reclamos.md) | Recoge y procesa **siniestros** con seguimiento, pruebas y cierre. |
 | [Suscripciones](./modulo-suscripciones.md) | Orquesta **cobros recurrentes**, renovaciones y el ritmo de facturación. |
 | [Usuarios](./modulo-usuarios.md) | Garantiza **quién entra** y **qué puede hacer** (roles, permisos, identidad). |
-| [Canales](./modulo-canales.md) | Separa **contextos de negocio** (país, moneda, marca, administración) por canal. |
+| [Canales](./modulo-canales.md) | Separa **contextos de negocio** (país, moneda, marca, administración) por canal, incluido el plan con el que InsureHero factura a cada partner. |
 | [Integraciones](./modulo-integraciones.md) | Conecta InsureHero con **aseguradoras, pagos y APIs** sin ensuciar el núcleo. |
 | [Workflows y automatización](./modulo-workflows.md) | Orquesta **estados de reclamo**, **comunicación** y **skills** de operación (alertas, reportes) como capa transversal. |
 

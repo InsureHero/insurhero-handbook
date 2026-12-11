@@ -124,6 +124,15 @@ Los nombres coinciden con `trpc.<router>.<procedimiento>`. Lista completa en el 
 | `integrationEmissions` | **Emisiones externas**, reintentos, sync |
 | `integration` | Operaciones de integración según implementación |
 
+### Facturación del canal
+
+| Router | Uso habitual |
+|--------|----------------|
+| `channelBilling` | Plan de facturación del canal (Configuración → Facturación). Solo `SUPER_ADMIN` (`superAdminProcedure`): `select` (`plan`, `tiers`, `changes`, `invoices`, `issuable_months`), `save`, `issueInvoice`, `setInvoicePaid` |
+| `channelBillingOverview` | Vista Billing del partner, para quien administra el canal: `select` (consumo, plan sin datos fiscales, `invoices`, `balance`; si el consumo se corta por `statement_timeout` responde con `usage_unavailable: true` en vez de un 500) y `setProjectionAlert` |
+
+Contexto funcional: [Módulo de Canales → Facturación del canal](../producto/modulo-canales.md).
+
 ### Otros
 
 `claims`, `workflows`, `skills`, `users`, `admins`, `emailTemplates`, etc. — ver tabla extendida en versiones anteriores del repo o en `index.ts`.
