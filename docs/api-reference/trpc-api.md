@@ -109,6 +109,17 @@ Los nombres coinciden con `trpc.<router>.<procedimiento>`. Lista completa en el 
 | `channels`, `products`, `packages`, `variants`, `coverages`, … | Configuración de catálogo |
 | `schemaTemplate` | Esquemas de datos de póliza / subject |
 
+### Canal y marca
+
+| Router | Uso habitual |
+|--------|----------------|
+| `channels` | `select` (canales del selector de la cabecera), `selectForPicker` (pantalla de selección de canales: `id`, `name`, `status`, `created_at`, `brand_logo_path`, sin tope de cantidad), `insert`, `update`, `delete` |
+| `channelBrand` | `select` / `update` de la marca del canal (columnas `brand_*`). `update` exige `can_modify_channel_settings` (`SUPER_ADMIN` pasa siempre) y borra del bucket el logo reemplazado |
+| `channelBrandAssets` | `select`, `insert`, `update` (renombrar) y `delete` de la galería de iconos e imágenes. Las escrituras exigen `can_modify_channel_settings`; `insert` rechaza rutas fuera de `{channel_id}/brand/assets/` y más de 50 assets por canal |
+| `storage` | `createUploadUrls`: URLs firmadas de subida a los buckets `claims`, `policies` y `brand` (este último exige `can_modify_channel_settings`) |
+
+Detalle funcional: [Módulo de Canales](../producto/modulo-canales.md).
+
 ### Riesgo y órdenes
 
 | Router | Uso habitual |
