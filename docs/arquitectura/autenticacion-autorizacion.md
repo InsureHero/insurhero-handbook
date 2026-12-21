@@ -58,6 +58,7 @@ Cómo se aplican:
 
 - **Visibilidad de páginas**: un mapa privilegio→página (`pageAccessMap`) decide qué secciones del dashboard ve el admin; las que no tiene habilitadas se ocultan.
 - **Acciones puntuales**: privilegios específicos gatean operaciones concretas. Por ejemplo, **`can_download_risk_items`** habilita la **exportación / descarga de risk items** en el backoffice.
+- **Validación en servidor**: **`can_modify_channel_settings`** se valida también en el servidor para la marca del canal: `channelBrand.update`, las escrituras de `channelBrandAssets` y la subida firmada al bucket `brand` (`storage.createUploadUrls`) responden 403 sin el privilegio. En la base, la función `public.can_modify_channel_settings(channel_id)` aplica la misma regla en las policies RLS de `channel_brand_assets`.
 - **Bypass de super-admin**: un **`SUPER_ADMIN`** salta la comprobación de privilegios (y de canal) — ve y puede todo, sin depender de la lista.
 - Los privilegios del admin en sesión se cargan en el cliente (procedimiento tRPC `agents.selectAgentLoggedIn`) y se asignan desde la gestión de agentes/usuarios.
 
